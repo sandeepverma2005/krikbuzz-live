@@ -1,0 +1,36 @@
+{
+  "name": "krikbuzz-live-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "cricket",
+    "live-score",
+    "react",
+    "vite",
+    "tailwindcss",
+    "pwa"
+  ],
+  "author": "Sandeep Verma",
+  "license": "ISC",
+  "description": "Frontend client for Krikbuzz Live",
+  "dependencies": {
+    "axios": "^1.22.0",
+    "lucide-react": "^1.94.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^6.4.6"
+  }
+}
