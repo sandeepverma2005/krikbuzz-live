@@ -3,19 +3,35 @@ import { ApiError } from "../utils/ApiError.js";
 export const generateGeminiJson = async ({
     systemInstruction,
     userContent,
+    maxOutputTokens = 64,
+    temperature = 0,
+    safetyResponse = null,
 }) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
 
     if (!apiKey) {
-        throw new ApiError(503, "AI moderation is not configured");
+        throw new ApiError(503, "Gemini API key is not configured");
     }
 
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const model =
+        process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+
     const configuredTimeout = Number(process.env.GEMINI_TIMEOUT_MS);
     const timeoutMs =
         Number.isFinite(configuredTimeout) && configuredTimeout > 0
             ? Math.min(configuredTimeout, 30000)
             : 10000;
+
+    const requestedTokens = Number(maxOutputTokens);
+    const safeMaxOutputTokens =
+        Number.isInteger(requestedTokens) && requestedTokens >= 16
+            ? Math.min(requestedTokens, 1024)
+            : 64;
+
+    const requestedTemperature = Number(temperature);
+    const safeTemperature = Number.isFinite(requestedTemperature)
+        ? Math.min(Math.max(requestedTemperature, 0), 1)
+        : 0;
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -40,8 +56,8 @@ export const generateGeminiJson = async ({
                         },
                     ],
                     generationConfig: {
-                        temperature: 0,
-                        maxOutputTokens: 64,
+                        temperature: safeTemperature,
+                        maxOutputTokens: safeMaxOutputTokens,
                         responseMimeType: "application/json",
                     },
                 }),
@@ -51,24 +67,21 @@ export const generateGeminiJson = async ({
 
         const data = await response.json().catch(() => null);
 
-if (!response.ok) {
-            console.error(
-                "Gemini API returned status:",
-                response.status,
-                JSON.stringify(data)
-            );
-            throw new ApiError(
-                503,
-                "AI moderation is temporarily unavailable"
-            );
+        if (!response.ok) {
+            console.error("Gemini API returned status:", response.status);
+            throw new ApiError(503, "Gemini service is temporarily unavailable");
         }
 
-        // If Gemini's own safety filter blocks the input, block the chat message too.
-        if (
-            data?.promptFeedback?.blockReason ||
-            data?.candidates?.[0]?.finishReason === "SAFETY"
-        ) {
-            return '{"allowed":false}';
+        const wasBlocked =
+            Boolean(data?.promptFeedback?.blockReason) ||
+            data?.candidates?.[0]?.finishReason === "SAFETY";
+
+        if (wasBlocked) {
+            if (typeof safetyResponse === "string") {
+                return safetyResponse;
+            }
+
+            throw new ApiError(503, "Gemini blocked the request");
         }
 
         const text = data?.candidates?.[0]?.content?.parts
@@ -77,10 +90,7 @@ if (!response.ok) {
             .trim();
 
         if (!text) {
-            throw new ApiError(
-                503,
-                "AI moderation returned an empty response"
-            );
+            throw new ApiError(503, "Gemini returned an empty response");
         }
 
         return text;
@@ -93,7 +103,7 @@ if (!response.ok) {
 
         throw new ApiError(
             503,
-            "AI moderation is temporarily unavailable"
+            "Gemini service is temporarily unavailable"
         );
     } finally {
         clearTimeout(timeout);

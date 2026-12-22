@@ -1,6 +1,8 @@
 import { broadcastBall } from "../sockets/broadcast.js";
 import { withMatchLock } from "../utils/matchQueue.js";
 import { scoreOverPredictions } from "../services/prediction.service.js";
+import { generateBallCommentary } from "../services/commentary.service.js";
+import { generateAndSaveInningsSummary } from "../services/summary.service.js";
 
 import Match from "../models/match.model.js";
 import Ball from "../models/ball.model.js";
@@ -130,8 +132,12 @@ export const simulateNextBall = async (matchId) => {
             match.score.legalBalls >= match.maxOvers * 6 ||
             match.score.wickets >= maxWickets;
 
+        let completedInningsNumber = null;
+
         // The demo match starts another innings so it can keep running forever.
         if (inningsIsOver) {
+            completedInningsNumber = match.currentInnings;
+
             match.inningsHistory.push({
                 innings: match.currentInnings,
                 battingTeam: battingTeam.name,
@@ -195,6 +201,7 @@ export const simulateNextBall = async (matchId) => {
                 isWicket: outcome.isWicket,
                 wicketType: outcome.wicketType,
             }),
+            commentaryStatus: "pending",
         });
 
         match.nextSeq = seq + 1;
@@ -244,6 +251,21 @@ export const simulateNextBall = async (matchId) => {
 
         // Broadcast the live ball first, then score predictions for that over.
         broadcastBall(ball);
+
+        // Ball pehle hi save aur broadcast ho chuki hai.
+        // AI background mein chalega; live feed iska wait nahi karegi.
+        void generateBallCommentary(ball.toObject()).catch((error) => {
+            console.error("Could not generate ball commentary:", error.message);
+        });
+
+        if (completedInningsNumber !== null) {
+            void generateAndSaveInningsSummary(
+                matchId,
+                completedInningsNumber
+            ).catch((error) => {
+                console.error("Could not generate innings summary:", error.message);
+            });
+        }
 
         if (overFinished || inningsFinished) {
             try {

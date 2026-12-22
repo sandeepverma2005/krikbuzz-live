@@ -81,6 +81,11 @@ const ballSchema = new mongoose.Schema(
             type: String,
             required: true,
         },
+        commentaryStatus: {
+            type: String,
+            enum: ["pending", "ai", "fallback"],
+            default: "pending",
+        },
         createdAt: {
             type: Date,
             default: Date.now,

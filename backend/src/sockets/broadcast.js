@@ -134,3 +134,44 @@ export const broadcastChatMessage = (matchId, message) => {
         }
     }
 };
+
+export const broadcastCommentary = (matchId, update) => {
+    const clients = clientsByMatch.get(matchId);
+
+    if (!clients || clients.size === 0) {
+        return;
+    }
+
+    const payload = JSON.stringify({
+        type: "commentary",
+        matchId,
+        seq: update.seq,
+        commentary: update.commentary,
+        source: update.source,
+    });
+
+    for (const [ws, state] of clients) {
+        if (ws.readyState !== OPEN) {
+            removeMatchClient(ws, state);
+            continue;
+        }
+
+        if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+            removeMatchClient(ws, state);
+            ws.close(1013, "Reconnect to receive updates");
+            continue;
+        }
+
+        try {
+            ws.send(payload, (error) => {
+                if (error) {
+                    removeMatchClient(ws, state);
+                    ws.terminate();
+                }
+            });
+        } catch {
+            removeMatchClient(ws, state);
+            ws.terminate();
+        }
+    }
+};

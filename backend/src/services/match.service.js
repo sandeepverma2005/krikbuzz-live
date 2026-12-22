@@ -52,6 +52,7 @@ export const toPublicBall = (ball) => ({
     isWicket: ball.isWicket,
     wicketType: ball.wicketType,
     commentary: ball.commentary,
+    commentaryStatus: ball.commentaryStatus || "pending",
     createdAt: ball.createdAt,
 });
 

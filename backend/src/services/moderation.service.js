@@ -44,9 +44,8 @@ export const parseModerationResponse = (text) => {
 export const moderateChatMessage = async (text) => {
     const response = await generateGeminiJson({
         systemInstruction: moderationInstructions,
-
-        // JSON encoding keeps the message clearly separated as user data.
         userContent: JSON.stringify({ message: text }),
+        safetyResponse: '{"allowed":false}',
     });
 
     const isAllowed = parseModerationResponse(response);

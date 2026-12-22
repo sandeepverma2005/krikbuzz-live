@@ -124,9 +124,33 @@ const validateChatMessage = (req, res, next) => {
     next();
 };
 
+const validateAskQuestion = (req, res, next) => {
+    const body = getRequestBody(req.body);
+
+    if (typeof body.question !== "string") {
+        return next(new ApiError(400, "Question is required"));
+    }
+
+    const question = body.question.trim();
+
+    if (question.length < 2 || question.length > 300) {
+        return next(
+            new ApiError(400, "Question must be between 2 and 300 characters")
+        );
+    }
+
+    req.body = {
+        ...body,
+        question,
+    };
+
+    next();
+};
+
 export {
     validateSignup,
     validateLogin,
     validatePrediction,
     validateChatMessage,
+    validateAskQuestion,
 };
