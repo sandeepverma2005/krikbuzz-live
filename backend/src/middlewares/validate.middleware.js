@@ -76,6 +76,7 @@ const validateLogin = (req, res, next) => {
 
     next();
 };
+
 const validatePrediction = (req, res, next) => {
     const { innings, over, bucket } = req.body || {};
     const errors = [];
@@ -99,4 +100,33 @@ const validatePrediction = (req, res, next) => {
     next();
 };
 
-export { validateSignup, validateLogin, validatePrediction };
+const validateChatMessage = (req, res, next) => {
+    const body = getRequestBody(req.body);
+    const text = body.text;
+
+    if (typeof text !== "string" || text.trim().length === 0) {
+        return next(new ApiError(400, "Chat text is required"));
+    }
+
+    const cleanText = text.trim();
+
+    if (cleanText.length > 500) {
+        return next(
+            new ApiError(400, "Chat text must be 500 characters or fewer")
+        );
+    }
+
+    req.body = {
+        ...body,
+        text: cleanText,
+    };
+
+    next();
+};
+
+export {
+    validateSignup,
+    validateLogin,
+    validatePrediction,
+    validateChatMessage,
+};

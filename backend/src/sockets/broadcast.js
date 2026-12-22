@@ -46,7 +46,7 @@ export const flushPendingBalls = (ws, state) => {
         const nextSeq = state.lastSeq + 1;
         const message = state.pendingBalls.get(nextSeq);
 
-        // Agar beech ka seq abhi nahi mila, order bachane ke liye wait karo.
+        // Wait if a sequence number is missing to preserve delivery order.
         if (!message) return;
 
         if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
@@ -65,7 +65,7 @@ export const flushPendingBalls = (ws, state) => {
                 }
             });
 
-            // Reconnect par client isi seq se replay continue karega.
+            // On reconnect, the client will resume replay from this sequence number.
             state.lastSeq = nextSeq;
         } catch {
             removeMatchClient(ws, state);
@@ -79,7 +79,7 @@ export const queueBallForClient = (ws, state, message) => {
     if (!Number.isSafeInteger(message.seq)) return;
     if (message.seq <= state.lastSeq) return;
 
-    // Map duplicate seq ko bhi avoid karta hai.
+    // Using a Map prevents duplicate sequence numbers.
     state.pendingBalls.set(message.seq, message);
 
     flushPendingBalls(ws, state);
@@ -94,5 +94,43 @@ export const broadcastBall = (ball) => {
 
     for (const [ws, state] of clients) {
         queueBallForClient(ws, state, message);
+    }
+};
+
+export const broadcastChatMessage = (matchId, message) => {
+    const clients = clientsByMatch.get(matchId);
+
+    if (!clients || clients.size === 0) {
+        return;
+    }
+
+    const payload = JSON.stringify({
+        type: "chat",
+        message,
+    });
+
+    for (const [ws, state] of clients) {
+        if (ws.readyState !== OPEN) {
+            removeMatchClient(ws, state);
+            continue;
+        }
+
+        if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+            removeMatchClient(ws, state);
+            ws.close(1013, "Reconnect to receive updates");
+            continue;
+        }
+
+        try {
+            ws.send(payload, (error) => {
+                if (error) {
+                    removeMatchClient(ws, state);
+                    ws.terminate();
+                }
+            });
+        } catch {
+            removeMatchClient(ws, state);
+            ws.terminate();
+        }
     }
 };
