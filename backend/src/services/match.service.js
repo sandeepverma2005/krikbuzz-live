@@ -3,13 +3,14 @@ import Ball from "../models/ball.model.js";
 
 import { ApiError } from "../utils/ApiError.js";
 import { makeScorecard, formatOvers } from "./scorecard.service.js";
+import { getPredictionWindow } from "./prediction.service.js";
 
 const makePublicTeam = (team) => ({
     name: team.name,
     shortName: team.shortName,
 });
 
-const makePublicMatch = (match) => {
+const makePublicMatch = async (match) => {
     const battingIndex = (match.currentInnings - 1) % match.teams.length;
     const bowlingIndex = (battingIndex + 1) % match.teams.length;
 
@@ -23,6 +24,7 @@ const makePublicMatch = (match) => {
         bowlingTeam: makePublicTeam(match.teams[bowlingIndex]),
         score: makeScorecard(match.score),
         lastSeq: Math.max(0, (match.nextSeq || 1) - 1),
+        predictionWindow: await getPredictionWindow(match),
         previousInnings: match.inningsHistory.map((innings) => ({
             innings: innings.innings,
             battingTeam: innings.battingTeam,
@@ -58,7 +60,7 @@ export const getMatches = async () => {
         .sort({ updatedAt: -1 })
         .lean();
 
-    return matches.map(makePublicMatch);
+    return Promise.all(matches.map(makePublicMatch));
 };
 
 export const getBallsAfter = async (matchId, since) => {

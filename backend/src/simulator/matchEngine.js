@@ -1,4 +1,7 @@
 import { broadcastBall } from "../sockets/broadcast.js";
+import { withMatchLock } from "../utils/matchQueue.js";
+import { scoreOverPredictions } from "../services/prediction.service.js";
+
 import Match from "../models/match.model.js";
 import Ball from "../models/ball.model.js";
 
@@ -12,34 +15,6 @@ import {
 
 import { DEMO_TEAMS } from "./teams.js";
 import { generateBallOutcome } from "./ballGenerator.js";
-
-// A timer and an admin request can both ask for a ball.
-// This queue keeps writes for one match in order in this server.
-const matchQueues = new Map();
-
-const runInMatchQueue = async (matchId, job) => {
-    const previousTask = matchQueues.get(matchId) || Promise.resolve();
-
-    let unlock;
-    const thisTask = new Promise((resolve) => {
-        unlock = resolve;
-    });
-
-    const queuedTask = previousTask.then(() => thisTask);
-    matchQueues.set(matchId, queuedTask);
-
-    await previousTask;
-
-    try {
-        return await job();
-    } finally {
-        unlock();
-
-        if (matchQueues.get(matchId) === queuedTask) {
-            matchQueues.delete(matchId);
-        }
-    }
-};
 
 export const ensureDemoMatch = async () => {
     try {
@@ -126,7 +101,7 @@ const makeCommentary = ({
 };
 
 export const simulateNextBall = async (matchId) => {
-    return runInMatchQueue(matchId, async () => {
+    return withMatchLock(matchId, async () => {
         const match = await Match.findOne({ matchId });
 
         if (!match) {
@@ -254,9 +229,30 @@ export const simulateNextBall = async (matchId) => {
             }
         }
 
+        const currentMaxWickets = Math.max(1, battingTeam.players.length - 1);
+
+        const overFinished =
+            outcome.isLegal &&
+            match.score.legalBalls > 0 &&
+            match.score.legalBalls % 6 === 0;
+
+        const inningsFinished =
+            match.score.legalBalls >= match.maxOvers * 6 ||
+            match.score.wickets >= currentMaxWickets;
+
         await match.save();
-        // Persist the ball to MongoDB before broadcasting to connected clients.
+
+        // Broadcast the live ball first, then score predictions for that over.
         broadcastBall(ball);
+
+        if (overFinished || inningsFinished) {
+            try {
+                await scoreOverPredictions(matchId, ball.innings, ball.over);
+            } catch (error) {
+                console.error("Could not score over predictions:", error.message);
+            }
+        }
+
         return ball;
     });
 };

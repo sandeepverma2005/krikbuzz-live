@@ -8,6 +8,8 @@ import { errorHandler } from "./middlewares/error.middleware.js";
 import healthcheckRouter from "./routes/healthcheck.routes.js";
 import userRouter from "./routes/user.routes.js";
 import matchRouter from "./routes/match.routes.js";
+import predictionRouter from "./routes/prediction.routes.js";
+import leaderboardRouter from "./routes/leaderboard.routes.js";
 
 const app = express();
 
@@ -29,6 +31,8 @@ app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 app.use("/api/health", healthcheckRouter);
 app.use("/api/auth", userRouter);
 app.use("/api/matches", matchRouter);
+app.use("/api/matches", predictionRouter);
+app.use("/api/matches", leaderboardRouter);
 
 app.use((req, res, next) => {
     next(new ApiError(404, "Route not found"));

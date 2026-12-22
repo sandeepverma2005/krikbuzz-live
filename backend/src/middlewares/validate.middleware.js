@@ -1,5 +1,5 @@
 import { ApiError } from "../utils/ApiError.js";
-
+import { PREDICTION_BUCKETS } from "../constants.js";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const getRequestBody = (body) => {
@@ -76,5 +76,27 @@ const validateLogin = (req, res, next) => {
 
     next();
 };
+const validatePrediction = (req, res, next) => {
+    const { innings, over, bucket } = req.body || {};
+    const errors = [];
 
-export { validateSignup, validateLogin };
+    if (!Number.isSafeInteger(innings) || innings < 1) {
+        errors.push("innings must be a positive integer");
+    }
+
+    if (!Number.isSafeInteger(over) || over < 1) {
+        errors.push("over must be a positive integer");
+    }
+
+    if (!PREDICTION_BUCKETS.includes(bucket)) {
+        errors.push('bucket must be "0-5", "6-10", or "11+"');
+    }
+
+    if (errors.length > 0) {
+        return next(new ApiError(400, "Invalid prediction details", errors));
+    }
+
+    next();
+};
+
+export { validateSignup, validateLogin, validatePrediction };
