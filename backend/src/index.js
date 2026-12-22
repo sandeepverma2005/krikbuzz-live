@@ -5,13 +5,18 @@ import mongoose from "mongoose";
 import { app } from "./app.js";
 import connectDB from "./db/index.js";
 
-const PORT = Number(process.env.PORT) || 8000;
+import {
+    startMatchSimulator,
+    stopMatchSimulator,
+} from "./simulator/matchSimulator.js";
 
+const PORT = Number(process.env.PORT) || 8000;
 const server = createServer(app);
 
 const startServer = async () => {
     try {
         await connectDB();
+        await startMatchSimulator();
 
         server.listen(PORT, () => {
             console.log(`Server running on port ${PORT}`);
@@ -23,21 +28,16 @@ const startServer = async () => {
     }
 };
 
-server.on("error", (error) => {
-    console.error("Server error:", error.message);
-    process.exit(1);
-});
-
 const shutdown = (signal) => {
     console.log(`${signal} received. Closing server...`);
+
+    stopMatchSimulator();
 
     server.close(async () => {
         try {
             await mongoose.disconnect();
-
             console.log("MongoDB disconnected");
             console.log("Server closed successfully");
-
             process.exit(0);
         } catch (error) {
             console.error("Shutdown failed:", error.message);

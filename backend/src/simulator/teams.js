@@ -1,0 +1,36 @@
+export const DEMO_TEAMS = [
+    {
+        name: "India",
+        shortName: "IND",
+        players: [
+            "Rohit Sharma",
+            "Shubman Gill",
+            "Virat Kohli",
+            "Shreyas Iyer",
+            "KL Rahul",
+            "Hardik Pandya",
+            "Ravindra Jadeja",
+            "Jasprit Bumrah",
+            "Kuldeep Yadav",
+            "Mohammed Siraj",
+            "Arshdeep Singh",
+        ],
+    },
+    {
+        name: "Australia",
+        shortName: "AUS",
+        players: [
+            "Travis Head",
+            "David Warner",
+            "Steve Smith",
+            "Marnus Labuschagne",
+            "Glenn Maxwell",
+            "Alex Carey",
+            "Pat Cummins",
+            "Mitchell Starc",
+            "Josh Hazlewood",
+            "Adam Zampa",
+            "Cameron Green",
+        ],
+    },
+];
