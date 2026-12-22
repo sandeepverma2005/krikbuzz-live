@@ -1,3 +1,4 @@
+import { broadcastBall } from "../sockets/broadcast.js";
 import Match from "../models/match.model.js";
 import Ball from "../models/ball.model.js";
 
@@ -254,7 +255,8 @@ export const simulateNextBall = async (matchId) => {
         }
 
         await match.save();
-
+        // Persist the ball to MongoDB before broadcasting to connected clients.
+        broadcastBall(ball);
         return ball;
     });
 };
