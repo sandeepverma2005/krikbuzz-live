@@ -10,6 +10,7 @@ import usePrediction from "../hooks/usePrediction.js";
 import Loader from "../components/common/Loader.jsx";
 import ErrorState from "../components/common/ErrorState.jsx";
 import Scoreboard from "../components/match/Scoreboard.jsx";
+import WicketAlerts from "../components/match/WicketAlerts.jsx";
 import BallFeed from "../components/match/BallFeed.jsx";
 import PredictionPanel from "../components/match/PredictionPanel.jsx";
 import Leaderboard from "../components/match/Leaderboard.jsx";
@@ -81,6 +82,8 @@ const MatchCenter = () => {
                         match={liveMatch.match}
                         connectionStatus={liveMatch.connectionStatus}
                     />
+
+                    <WicketAlerts isLoggedIn={isLoggedIn} />
 
                     <BallFeed balls={liveMatch.balls} />
 

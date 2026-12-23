@@ -3,6 +3,7 @@ import { withMatchLock } from "../utils/matchQueue.js";
 import { scoreOverPredictions } from "../services/prediction.service.js";
 import { generateBallCommentary } from "../services/commentary.service.js";
 import { generateAndSaveInningsSummary } from "../services/summary.service.js";
+import { sendWicketNotifications } from "../services/notification.service.js";
 
 import Match from "../models/match.model.js";
 import Ball from "../models/ball.model.js";
@@ -251,6 +252,15 @@ export const simulateNextBall = async (matchId) => {
 
         // Broadcast the live ball first, then score predictions for that over.
         broadcastBall(ball);
+
+        if (outcome.isWicket) {
+            void sendWicketNotifications(ball, match).catch((error) => {
+                console.error(
+                    "Could not send wicket notification:",
+                    error.message
+                );
+            });
+        }
 
         // Ball pehle hi save aur broadcast ho chuki hai.
         // AI background mein chalega; live feed iska wait nahi karegi.

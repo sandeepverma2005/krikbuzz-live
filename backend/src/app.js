@@ -11,7 +11,7 @@ import matchRouter from "./routes/match.routes.js";
 import predictionRouter from "./routes/prediction.routes.js";
 import leaderboardRouter from "./routes/leaderboard.routes.js";
 import chatRouter from "./routes/chat.routes.js";
-
+import notificationRoutes from "./routes/notification.routes.js";
 const app = express();
 
 app.disable("x-powered-by");
@@ -36,6 +36,7 @@ app.use("/api/matches", predictionRouter);
 app.use("/api/matches", leaderboardRouter);
 app.use("/api/matches", chatRouter);
 app.use("/api/matches", aiRouter);
+app.use("/api/notifications", notificationRoutes);
 app.use((req, res, next) => {
     next(new ApiError(404, "Route not found"));
 });
