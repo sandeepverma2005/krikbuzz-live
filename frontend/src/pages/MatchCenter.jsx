@@ -9,6 +9,7 @@ import usePrediction from "../hooks/usePrediction.js";
 
 import Loader from "../components/common/Loader.jsx";
 import ErrorState from "../components/common/ErrorState.jsx";
+import PwaInstallButton from "../components/common/PwaInstallButton.jsx";
 import Scoreboard from "../components/match/Scoreboard.jsx";
 import WicketAlerts from "../components/match/WicketAlerts.jsx";
 import BallFeed from "../components/match/BallFeed.jsx";
@@ -66,14 +67,18 @@ const MatchCenter = () => {
                     All matches
                 </Link>
 
-                <button
-                    type="button"
-                    onClick={liveMatch.retry}
-                    className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/5"
-                >
-                    <RefreshCw size={14} aria-hidden="true" />
-                    Refresh match
-                </button>
+                <div className="flex items-center gap-2">
+                    <PwaInstallButton />
+
+                    <button
+                        type="button"
+                        onClick={liveMatch.retry}
+                        className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/5"
+                    >
+                        <RefreshCw size={14} aria-hidden="true" />
+                        Refresh match
+                    </button>
+                </div>
             </div>
 
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.8fr)]">
@@ -81,6 +86,7 @@ const MatchCenter = () => {
                     <Scoreboard
                         match={liveMatch.match}
                         connectionStatus={liveMatch.connectionStatus}
+                        isOfflineSnapshot={liveMatch.isOfflineSnapshot}
                     />
 
                     <WicketAlerts isLoggedIn={isLoggedIn} />

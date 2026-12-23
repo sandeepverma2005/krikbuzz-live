@@ -6,6 +6,10 @@ import {
 } from "../services/match.service.js";
 
 import { getErrorMessage } from "../services/api.js";
+import {
+    readOfflineMatch,
+    saveOfflineMatch,
+} from "../utils/offlineMatch.js";
 import useSocket from "./useSocket.js";
 
 const formatOvers = (legalBalls = 0) => {
@@ -20,6 +24,7 @@ const useMatch = (matchId, { onChat } = {}) => {
     const [error, setError] = useState("");
     const [ready, setReady] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
+    const [isOfflineSnapshot, setIsOfflineSnapshot] = useState(false);
 
     const matchRef = useRef(null);
     const lastSeqRef = useRef(0);
@@ -41,6 +46,7 @@ const useMatch = (matchId, { onChat } = {}) => {
         if (seq !== lastSeqRef.current + 1) return;
 
         lastSeqRef.current = seq;
+        setIsOfflineSnapshot(false);
 
         setBalls((currentBalls) => {
             const updated = currentBalls.filter(
@@ -243,6 +249,23 @@ const useMatch = (matchId, { onChat } = {}) => {
     });
 
     useEffect(() => {
+        if (connectionStatus === "live") {
+            setIsOfflineSnapshot(false);
+        }
+    }, [connectionStatus]);
+
+    useEffect(() => {
+        if (!match || isOfflineSnapshot) return;
+
+        const publicMatchId = match.id ?? match.matchId;
+        if (publicMatchId && String(publicMatchId) !== String(matchId)) {
+            return;
+        }
+
+        saveOfflineMatch(matchId, match, balls, lastSeqRef.current);
+    }, [matchId, match, balls, isOfflineSnapshot]);
+
+    useEffect(() => {
         const controller = new AbortController();
         let active = true;
 
@@ -254,11 +277,72 @@ const useMatch = (matchId, { onChat } = {}) => {
         setBalls([]);
         setError("");
         setReady(false);
+        setIsOfflineSnapshot(false);
         setLoading(true);
 
+        const restoreOfflineSnapshot = (snapshot) => {
+            if (!active || !snapshot?.match || !Array.isArray(snapshot.balls)) {
+                return false;
+            }
+
+            const snapshotMatchId = snapshot.match.id ?? snapshot.match.matchId;
+            if (
+                snapshotMatchId &&
+                String(snapshotMatchId) !== String(matchId)
+            ) {
+                return false;
+            }
+
+            const cachedBalls = snapshot.balls.slice(-30);
+            const highestBallSeq = cachedBalls.reduce(
+                (highest, ball) => Math.max(highest, Number(ball.seq) || 0),
+                0
+            );
+
+            const sequenceValues = [
+                snapshot.lastSeq,
+                snapshot.match.lastSeq,
+                highestBallSeq,
+            ]
+                .map(Number)
+                .filter((value) => Number.isSafeInteger(value) && value >= 0);
+
+            const lastSeq = Math.max(0, ...sequenceValues);
+            const restoredMatch = { ...snapshot.match, lastSeq };
+
+            matchRef.current = restoredMatch;
+            lastSeqRef.current = lastSeq;
+            pendingBallsRef.current.clear();
+
+            setMatch(restoredMatch);
+            setBalls(cachedBalls);
+            setError("");
+            setIsOfflineSnapshot(true);
+            setReady(true);
+
+            return true;
+        };
+
         const loadMatch = async () => {
+            const cachedSnapshot = readOfflineMatch(matchId);
+
             try {
-                const matches = await fetchMatches(controller.signal);
+                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                    if (restoreOfflineSnapshot(cachedSnapshot)) return;
+                    throw new Error(
+                        "You are offline and no saved scorecard is available on this device."
+                    );
+                }
+
+                let matches;
+                try {
+                    matches = await fetchMatches(controller.signal);
+                } catch (networkError) {
+                    if (!active) return;
+                    if (restoreOfflineSnapshot(cachedSnapshot)) return;
+                    throw networkError;
+                }
+
                 const foundMatch = matches.find(
                     (item) => item.id === matchId
                 );
@@ -274,8 +358,10 @@ const useMatch = (matchId, { onChat } = {}) => {
                 matchRef.current = foundMatch;
                 lastSeqRef.current = startingSeq;
                 setMatch(foundMatch);
+                setIsOfflineSnapshot(false);
 
                 let initialBalls = [];
+                let usingCachedBallHistory = false;
 
                 try {
                     initialBalls = await fetchMatchBalls(
@@ -284,16 +370,21 @@ const useMatch = (matchId, { onChat } = {}) => {
                         controller.signal
                     );
                 } catch (historyError) {
+                    if (!active) return;
                     console.warn(
                         "Could not load initial ball history:",
                         historyError.message
                     );
-                    // WebSocket replay will still catch up from startingSeq.
+                    initialBalls = (cachedSnapshot?.balls || []).filter(
+                        (ball) => Number(ball.seq) <= startingSeq
+                    );
+                    usingCachedBallHistory = initialBalls.length > 0;
                 }
 
                 if (!active) return;
 
                 setBalls(initialBalls.slice(-30));
+                setIsOfflineSnapshot(usingCachedBallHistory);
 
                 for (const ball of initialBalls) {
                     if (Number(ball.seq) > lastSeqRef.current) {
@@ -331,6 +422,7 @@ const useMatch = (matchId, { onChat } = {}) => {
         loading,
         error,
         connectionStatus,
+        isOfflineSnapshot,
         lastSeq: lastSeqRef.current,
         retry,
     };

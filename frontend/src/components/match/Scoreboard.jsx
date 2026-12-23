@@ -8,7 +8,11 @@ const connectionLabels = {
     disconnected: "Live updates disconnected",
 };
 
-const Scoreboard = ({ match, connectionStatus }) => {
+const Scoreboard = ({
+    match,
+    connectionStatus,
+    isOfflineSnapshot = false,
+}) => {
     const score = match.score || {};
 
     return (
@@ -25,6 +29,16 @@ const Scoreboard = ({ match, connectionStatus }) => {
                     {match.status === "live" && (
                         <span className="rounded-full bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300">
                             LIVE
+                        </span>
+                    )}
+
+                    {isOfflineSnapshot && (
+                        <span
+                            className="rounded-full bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300"
+                            role="status"
+                            title="Showing the latest score saved on this device."
+                        >
+                            SAVED OFFLINE
                         </span>
                     )}
 
