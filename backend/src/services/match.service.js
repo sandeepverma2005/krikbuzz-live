@@ -19,6 +19,11 @@ const makePublicMatch = async (match) => {
         title: match.title,
         status: match.status,
         innings: match.currentInnings,
+        maxOvers: Number(match.maxOvers) || 20,
+        maxWickets: Math.max(
+            1,
+            (match.teams[battingIndex]?.players?.length || 11) - 1
+        ),
         teams: match.teams.map(makePublicTeam),
         battingTeam: makePublicTeam(match.teams[battingIndex]),
         bowlingTeam: makePublicTeam(match.teams[bowlingIndex]),
