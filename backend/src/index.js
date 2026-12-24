@@ -4,6 +4,9 @@ import mongoose from "mongoose";
 
 import { app } from "./app.js";
 import connectDB from "./db/index.js";
+import { closeRedis, connectRedis } from "./db/redis.js";
+import { initializeMatchPubSub } from "./services/pubsub.service.js";
+import { handleRemoteMatchEvent } from "./sockets/broadcast.js";
 
 import {
     startMatchSimulator,
@@ -21,7 +24,9 @@ const server = createServer(app);
 const startServer = async () => {
     try {
         await connectDB();
+        await connectRedis();
 
+        await initializeMatchPubSub(handleRemoteMatchEvent);
         initializeWebSocket(server);
         await startMatchSimulator();
 
@@ -41,30 +46,50 @@ server.on("error", (error) => {
     process.exit(1);
 });
 
-const shutdown = (signal) => {
+let shutdownStarted = false;
+
+const shutdown = async (signal) => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+
     console.log(`${signal} received. Closing server...`);
 
-    stopMatchSimulator();
+    const forceExitTimer = setTimeout(() => {
+        process.exit(1);
+    }, 10_000);
+    forceExitTimer.unref();
+
     closeWebSocketHub();
+
+    try {
+        await stopMatchSimulator();
+    } catch (error) {
+        console.error("Could not stop match simulator:", error.message);
+    }
 
     server.close(async () => {
         try {
+            await closeRedis();
             await mongoose.disconnect();
+            console.log("Redis disconnected");
             console.log("MongoDB disconnected");
             console.log("Server closed successfully");
+            clearTimeout(forceExitTimer);
             process.exit(0);
         } catch (error) {
             console.error("Shutdown failed:", error.message);
+            clearTimeout(forceExitTimer);
             process.exit(1);
         }
     });
-
-    setTimeout(() => {
-        process.exit(1);
-    }, 10000).unref();
 };
 
-process.once("SIGINT", () => shutdown("SIGINT"));
-process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => {
+    void shutdown("SIGINT");
+});
+
+process.once("SIGTERM", () => {
+    void shutdown("SIGTERM");
+});
 
 startServer();
