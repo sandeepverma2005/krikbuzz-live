@@ -47,7 +47,7 @@ function getCommentary(ball) {
   return "Ball recorded";
 }
 
-const VISIBLE_BALL_LIMIT = 12;
+const VISIBLE_BALL_LIMIT = 6;
 
 export function BallFeed({ balls = [], loading = false, error = null }) {
   const [showAll, setShowAll] = useState(false);
@@ -101,7 +101,7 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
       )}
 
       {!loading && !error && ballList.length > 0 && (
-        <div className="h-[30rem] overflow-y-auto pr-1">
+        <div className="h-[24rem] overflow-y-auto overflow-anchor-none pr-1">
           <ol className="space-y-3">
             {visibleBalls.map((ball, index) => {
               const isWicket = Boolean(
@@ -139,11 +139,6 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
           </ol>
         </div>
       )}
-    </section>
-  );
-}
-
-export default BallFeed;
     </section>
   );
 }
