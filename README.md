@@ -710,3 +710,11 @@ Key points to explain:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Scaling Notes](docs/SCALING.md)
 - [Testing Guide](docs/TESTING.md)
+  
+## Note on AI Features & Free-Tier Limits
+
+This project uses the Gemini API on a free tier, so heavy testing can hit temporary rate limits (`429`) or quota exhaustion.
+
+- **Commentary:** Runs asynchronously in the background and falls back to built-in commentary if the AI API is unavailable or rate-limited, so the live score feed is never blocked.
+- **Ask the Match:** Answers supported questions (score, run rate, top scorer, top wicket-taker, last delivery, etc.) directly from stored MongoDB match data and refuses unsupported questions instead of inventing stats.
+- **Fan Chat:** Enforces auth, rate limiting (`5` messages / `10` seconds), and moderation before saving/broadcasting. Normal chat messages are working on the live deployment.
