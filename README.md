@@ -749,3 +749,6 @@ Key points to explain:
 - [Architecture](./ARCHITECTURE.md)
 - [Scaling Notes](docs/SCALING.md)
 - [Testing Guide](docs/TESTING.md)
+### Chat Moderation
+
+Fan chat moderation is isolated to **Groq** (`FAN_CHAT_AI_KEY`, `FAN_CHAT_AI_URL`, `FAN_CHAT_AI_MODEL`, default model `openai/gpt-oss-120b`) in `backend/src/services/moderation.service.js`, with a `3s` timeout and fail-open fallback so Gemini `429` quota limits or upstream errors do not trigger `503` responses on chat posts. Flagged messages still return `422`.
