@@ -92,11 +92,11 @@ const MatchCenter = () => {
                     <WicketAlerts isLoggedIn={isLoggedIn} />
 
                     <BallFeed balls={liveMatch.balls} />
-
-                    <AskMatch matchId={id} />
                 </div>
 
                 <aside className="space-y-5" aria-label="Match interaction">
+                    <AskMatch matchId={id} />
+
                     <PredictionPanel
                         match={liveMatch.match}
                         isLoggedIn={isLoggedIn}
