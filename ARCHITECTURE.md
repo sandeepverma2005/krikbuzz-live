@@ -1,159 +1,219 @@
 # Krikbuzz Live — Architecture
 
-## 1. Overview
+## Overview
 
-Krikbuzz Live is a mobile-first cricket match centre. Its backend stores match data, serves the REST API, manages WebSocket connections and coordinates live match events across backend instances.
+Krikbuzz Live is a JavaScript ES-module application:
 
-### Main design decisions
+- `frontend/`: React, Vite and Tailwind CSS; a mobile-first cricket match centre.
+- `backend/`: Express REST API, Mongoose models, a `ws` WebSocket hub and demo match simulator.
+- **MongoDB:** persistent matches, balls, users, predictions, chats, push subscriptions and summary data.
+- **Redis Pub/Sub:** real-time event fan-out between backend instances.
+- **Gemini:** optional AI commentary; fallback commentary is used when generation fails or is rate-limited.
+- **Browser APIs:** Web Push, Service Worker, Web Speech recognition and speech synthesis.
 
-- **MongoDB** is the persistent source for match and ball data, including the data used for reconnect replay.
-- **WebSocket** sends live updates from a backend instance to the fans connected to that instance.
-- **Redis Pub/Sub** shares live events between backend instances. It does not connect directly to browsers and does not store replay history.
-- A token-owned **Redis lease** coordinates which backend instance runs the match simulator.
-- The application checks roles and permissions on the server; hiding an admin control in the UI is not authorization.
+The important separation is:
 
-## 2. High-level architecture
+- MongoDB saves match data and provides persisted ball replay.
+- WebSocket sends live events to browser connections on one backend instance.
+- Redis Pub/Sub shares live events between backend instances. Redis is not the ball-history database.
+
+## Architecture diagram
 
 ```mermaid
 flowchart LR
-    Browser["Fan browser<br/>React, Vite and PWA"]
+    BrowserA["Fan browser A"]
+    BrowserB["Fan browser B"]
 
     subgraph A["Backend instance A"]
         APIA["Express REST API"]
         WSA["WebSocket hub"]
-        BA["Local broadcast and Redis subscriber"]
-        SA["Simulator<br/>only when this instance owns the lease"]
+        BroadcastA["broadcast.js<br/>local broadcast and Redis subscriber"]
+        SimulatorA["Match engine and demo simulator<br/>when this instance owns the lease"]
     end
 
     subgraph B["Backend instance B"]
         APIB["Express REST API"]
         WSB["WebSocket hub"]
-        BB["Local broadcast and Redis subscriber"]
-        SB["Standby simulator"]
+        BroadcastB["broadcast.js<br/>local broadcast and Redis subscriber"]
+        SimulatorB["Standby demo simulator"]
     end
 
-    Mongo[("MongoDB<br/>persistent application data")]
+    Mongo[("MongoDB<br/>persistent application data<br/>and ball replay")]
     Redis[("Redis<br/>Pub/Sub and simulator lease")]
-    Gemini["Gemini AI"]
+    Gemini["Gemini API"]
     Push["Web Push service"]
 
-    Browser -->|"HTTPS API requests"| APIA
-    Browser <-->|"WSS live events"| WSA
+    BrowserA -->|"HTTPS"| APIA
+    BrowserA <-->|"WSS"| WSA
+    BrowserB -->|"HTTPS"| APIB
+    BrowserB <-->|"WSS"| WSB
 
     APIA --> Mongo
     APIB --> Mongo
 
-    SA -->|"1. Persist ball and match data"| Mongo
-    SA -->|"2. Notify local broadcast service"| BA
-    BA --> WSA
-    BA -->|"Publish live event"| Redis
-    Redis -->|"Deliver event to subscribers on other instances"| BB
-    BB --> WSB
+    SimulatorA -->|"Persist ball and updated match"| Mongo
+    SimulatorA -->|"After persistence: ball event"| BroadcastA
+    BroadcastA -->|"Send to local clients"| WSA
+    BroadcastA -->|"Publish event"| Redis
+    Redis -->|"Deliver remote event"| BroadcastB
+    BroadcastB -->|"Send to local clients"| WSB
 
-    SA -.->|"Acquire or renew simulator lease"| Redis
-    SB -.->|"Acquire lease if available"| Redis
+    WSA -->|"Replay balls after since"| Mongo
+    WSB -->|"Replay balls after since"| Mongo
 
-    SA -.->|"Delivery facts for commentary"| Gemini
-    SA -.->|"Best-effort wicket notification"| Push
+    SimulatorA -.->|"Acquire or renew lease"| Redis
+    SimulatorB -.->|"Acquire lease if available"| Redis
+
+    SimulatorA -.->|"Delivery facts for commentary"| Gemini
+    SimulatorA -.->|"Best-effort wicket notification"| Push
 ```
 
-The diagram shows the cross-instance path conceptually. Each backend instance serves its own REST and WebSocket connections. Redis carries events between backend instances; each instance forwards events to its own connected WebSocket clients.
+Each backend instance manages its own WebSocket connections. Redis passes events between instances; each instance forwards received events to its own connected clients.
 
-## 3. Data model
+## Server startup
 
-The following is the **logical data model**. Exact field names and schema details are defined by the Mongoose models in the backend source code.
+`backend/src/index.js` starts the HTTP server in this order:
+
+1. Connects to MongoDB.
+2. Connects to Redis when `REDIS_URL` is configured.
+3. Subscribes to the match-events Pub/Sub channel.
+4. Initializes the WebSocket hub.
+5. Starts the demo match simulator.
+6. Begins listening for HTTP and WebSocket traffic.
+
+Without `REDIS_URL`, the app can run in single-instance mode. If `REDIS_URL` is configured but Redis cannot be reached during startup, startup fails instead of silently claiming cross-instance support.
+
+## Logical data model
+
+This diagram shows the logical relationships between the application’s main records. Check the Mongoose schemas for exact field names and whether any data is embedded in another document.
 
 ```mermaid
 erDiagram
     USER ||--o{ PREDICTION : submits
     MATCH ||--o{ BALL : contains
     MATCH ||--o{ PREDICTION : has
-    USER ||--o{ CHAT_MESSAGE : writes
+    USER ||--o{ CHAT_MESSAGE : sends
     MATCH ||--o{ CHAT_MESSAGE : contains
     USER ||--o{ PUSH_SUBSCRIPTION : registers
+    MATCH ||--o{ INNINGS_SUMMARY : has
 ```
 
-| Entity | Purpose |
+| Record | Purpose |
 |---|---|
-| **User** | Fan or admin identity. Passwords are stored as hashes, not plaintext. |
-| **Match** | Match metadata and the match/innings information used by the score and match APIs. |
-| **Ball** | A persisted delivery associated with a match, with an increasing sequence number within that match and the facts needed to update or replay the score. |
-| **Prediction** | A fan’s prediction for a match over, plus the information needed to evaluate it and award points. |
-| **Chat message** | A message associated with its author and match. It is checked by the moderation and rate-limit logic before it is accepted. |
-| **Push subscription** | A browser’s Web Push subscription associated with a user. Push credentials belong in server environment variables, not in source code. |
+| **User** | Fan or admin identity and role. Passwords are stored as hashes, not plaintext. |
+| **Match** | Match and innings state used for score calculation and match APIs. |
+| **Ball** | A persisted delivery associated with a match. Its sequence increases within that match and is used for ordered replay. |
+| **Prediction** | A fan’s prediction associated with a match, innings and over. |
+| **Chat message** | A message associated with its author and match. It is moderated before persistence and broadcast. |
+| **Push subscription** | A browser’s push subscription associated with a user. |
+| **Innings summary** | Summary and highlight data generated and persisted after an innings. Its exact storage shape is defined by the Mongoose schema. |
 
-Important application rules:
+## Match simulation and persistence
 
-- Ball sequence numbers increase within a match so clients can detect which events they have already received.
-- Overs and run rate are calculated using **legal deliveries**, not simply the number of deliveries. Six legal balls make an over; run rate is based on runs per legal ball multiplied by six.
-- A fan can submit one prediction per over. Predictions lock when that over begins. Scoring is 10 points for correct, 3 for an adjacent result and 0 otherwise.
-- Chat is limited to 5 messages per fan per 10 seconds. Abusive content is rejected with HTTP 422.
+`matchEngine.js` generates a delivery while holding a process-local `withMatchLock` for that match.
 
-## 4. Live ball and reconnect flow
+The normal ball flow is:
 
-### New ball
+1. Generate the next delivery and assign its next per-match sequence number.
+2. Persist the `Ball`.
+3. Update and persist the `Match` score and next sequence.
+4. Broadcast the saved ball after persistence.
+5. Generate commentary asynchronously so AI generation does not block the live score.
+6. If the delivery is a wicket, make a best-effort push attempt after the wicket ball and updated match score have been saved.
 
-1. The simulator instance that owns the Redis lease produces the next delivery.
-2. The backend assigns the next per-match sequence number and persists the ball and the corresponding match data in MongoDB.
-3. The scoring logic calculates the score and over count using legal-delivery rules.
-4. After persistence, the local broadcast service sends the event to WebSocket clients connected to that instance.
-5. The broadcast service publishes the event on the Redis Pub/Sub channel `krikbuzz:match-events:v1`.
-6. Other backend instances receive the Pub/Sub event and forward it to their own connected WebSocket clients.
-7. If the delivery is a wicket, the backend also attempts a best-effort Web Push notification after the ball and match are persisted and the local event is broadcast.
+Score and run rate use legal-ball count. Wides and no-balls do not increase legal balls. Ball replay reads persisted balls from MongoDB, not Redis.
 
-### Reconnect and missed-ball replay
+Commentary uses the saved delivery facts. AI output is checked against the delivery facts and persisted before a commentary update is broadcast. If AI generation fails or is rate-limited, the simulator keeps a fallback commentary line.
 
-1. The client remembers the last ball sequence it received and sends that position as `since` when reconnecting.
-2. The backend reads later balls from MongoDB and returns them in increasing sequence order.
-3. Live events that arrive while replay is in progress are queued by the reconnect flow.
-4. The queued live events are flushed in order so the client can continue from replay to live updates.
+Push delivery is best-effort. A push failure must not stop match simulation.
 
-MongoDB is the replay source. Redis Pub/Sub is for live server-to-server fan-out; it is not used as the history of missed balls.
+## WebSocket replay and ordering
 
-## 5. Other feature flows
+Each backend process has its own local WebSocket clients, grouped by match. When a client connects:
 
-### Authentication and roles
+1. Validate the `/ws` path, `matchId` and `since` query parameter.
+2. Add the client to that process’s match group with replay mode enabled.
+3. Query MongoDB for balls where `seq > since`, sorted in ascending order.
+4. Queue replay balls and buffer live balls that arrive while replay is in progress.
+5. Send the replayed and buffered events in sequence order, then continue with live updates.
 
-- Passwords are hashed with bcrypt.
-- Authenticated requests use JWTs.
-- Admin permissions are checked by backend middleware. The frontend is not trusted to enforce roles.
+A slow client whose buffer exceeds the configured limit is closed with WebSocket status `1013`. It can reconnect and request persisted balls after its last processed sequence.
 
-### Chat
+MongoDB is the source of replay history; Redis Pub/Sub does not provide replay for disconnected WebSocket clients.
 
-- A fan submits a message to the authenticated backend API.
-- The backend applies rate limiting and moderation.
-- Accepted messages are persisted and broadcast as live chat events.
-- Rejected abusive content returns HTTP 422.
+## Redis Pub/Sub fan-out
 
-### AI features
+`broadcast.js` first broadcasts to clients connected to its own process, then publishes ball, chat or commentary events to Redis.
 
-- Commentary is generated from the supplied delivery facts and has a fallback path if the AI service is unavailable or rate-limited.
-- Ask the Match uses stored match information as its grounding source. It should decline unsupported facts rather than invent statistics.
+Each backend instance subscribes to the shared match-events channel:
 
-### PWA, push and voice
+```text
+krikbuzz:match-events:v1
+```
 
-- The Service Worker and locally saved scorecard data support the offline scorecard experience.
-- Wicket notifications use Web Push and require browser permission and a valid subscription.
-- Voice question input and read-aloud use browser speech APIs, so availability can depend on the browser.
+When an instance receives a remote event, it forwards it to its local WebSocket clients. The received remote event is not published again, preventing a Redis echo loop.
 
-## 6. Trade-offs and limitations
+Redis Pub/Sub delivers events to currently connected subscribers; it is not a persistent event log. MongoDB remains the persisted ball replay source. Chat history is loaded from MongoDB after reconnect.
 
-| Choice | Benefit | Trade-off or limitation |
+## Simulator leader lease
+
+With Redis configured, the automatic demo simulator uses a token-owned Redis lease:
+
+- One instance acquires the lease and becomes the simulator leader.
+- The leader renews the lease periodically.
+- Renew and release operations check the owner token.
+- If leadership cannot be confirmed, that instance stops generating automatic demo balls and retries election.
+- Graceful shutdown releases the lease.
+- If a process crashes, the lease expires and a standby instance can take over.
+
+The lease coordinates the **automatic demo simulator**. It is not a distributed lock for every possible admin-triggered simulation request. `withMatchLock` is process-local.
+
+## Authentication and moderation
+
+- Public signup creates fan accounts; a role supplied in public signup input must not grant admin access.
+- Protected HTTP routes verify a JWT.
+- Admin-only actions, including the simulator HTTP route, require backend role enforcement.
+- Chat is moderated before persistence or broadcast.
+- Chat is limited to 5 messages per user per 10 seconds.
+- Abusive chat content is rejected with HTTP `422`.
+- Fan chat is submitted through authenticated HTTP and then broadcast to WebSocket clients.
+
+## AI features
+
+- Ball commentary uses the supplied delivery facts and has fallback commentary if AI generation fails or is rate-limited.
+- Ask the Match uses stored match data for factual answers and should refuse unsupported questions rather than inventing statistics.
+- Innings summaries are generated and persisted after innings completion.
+
+## Push notifications
+
+- The browser creates a `PushSubscription` after notification permission is granted.
+- Authenticated subscription endpoints associate the browser endpoint and keys with a user.
+- A persisted wicket triggers an asynchronous, best-effort push attempt.
+- Expired provider endpoints are removed.
+- Omitting `matchId` from a subscription means all-match wicket notifications.
+- A match-specific subscription uses the MongoDB match `_id`, not a public route alias such as `demo`.
+
+## PWA and offline data
+
+The Service Worker handles push notifications and app-shell caching. It caches the built application shell and static assets, not backend API responses.
+
+The frontend stores a last-known public scorecard and limited ball history locally. Offline users can read that saved snapshot; predictions, chat and fresh Ask the Match answers still require connectivity.
+
+## Voice Q&A
+
+Voice input uses the browser’s Speech Recognition API when available. The transcript can be reviewed or edited before being sent to the same grounded Ask the Match API used for typed questions. Speech Synthesis can read the answer aloud. Browser support and microphone permissions vary.
+
+## Trade-offs
+
+| Decision | Benefit | Trade-off or limitation |
 |---|---|---|
-| MongoDB for persisted match and ball data | Durable data can be queried for scorecards and reconnect replay. | Replay depends on MongoDB availability and query correctness. |
-| WebSocket for browser updates | Keeps connected fans updated without polling for every ball. | Every backend instance must manage its own browser connections. |
-| Redis Pub/Sub between backend instances | Shares live events without making Redis the browser connection. | Pub/Sub is not the persistent event history. MongoDB remains the source for replay. |
-| Redis lease for the simulator | Prevents every backend instance from running the demo simulator at the same time and allows a standby to take over. | A leader change can involve a short failover interval. |
-| Gemini with fallback commentary | AI commentary can be used when available without making the match feed depend entirely on it. | External API quotas, latency and availability can affect generated commentary. |
-| Browser speech and offline APIs | Adds voice and offline functionality without requiring a separate voice backend. | Browser support and permission settings vary. |
+| MongoDB for persisted match and ball data | Supports scorecards and sequence-based replay from stored records. | Replay depends on database availability and correct sequence queries. |
+| WebSocket for live browser updates | Connected fans receive updates without polling for every ball. | Each backend instance manages its own browser connections. |
+| Redis Pub/Sub between backend instances | Shares live events across instances. | Pub/Sub is not persistent history; MongoDB is still needed for ball replay. |
+| Redis lease for the automatic simulator | Coordinates a leader and allows a standby instance to take over. | Failover may involve a short interval; it does not lock every admin-triggered simulation request. |
+| Gemini with fallback commentary | AI commentary can be used when available without making the feed fully dependent on it. | External API quotas, latency and availability can affect generated commentary. |
+| Service Worker and browser speech APIs | Adds offline viewing and voice features without a separate voice backend. | Offline data can be stale; browser support and permissions vary. |
 
-## 7. Deployment and verification notes
+## Verification scope
 
-- Frontend: Vercel.
-- Backend REST API and WebSocket service: Render.
-- Shared live-event fan-out and simulator lease: Redis.
-- Persistent application data: MongoDB.
-
-Two local backend instances were tested for live **score** fan-out through Redis and simulator leader failover. This is not a 50-client performance benchmark or a 100,000-connection load test. Cross-instance chat, commentary and reconnect replay have not been separately verified and should not be described as tested.
-
-For the actual test results and feature-by-feature status, see [`docs/TESTING.md`](./docs/TESTING.md). For scaling notes, see [`docs/SCALING.md`](./docs/SCALING.md).
+Two local backend instances were tested for Redis **score-event fan-out** and automatic simulator leader failover. This was not a 50-client latency benchmark or a 100,000-connection load test. Cross-instance chat, commentary and reconnect replay have not been separately verified.
