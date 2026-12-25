@@ -50,22 +50,26 @@ It also includes wicket push notifications, an offline scorecard and voice input
 
 ## Architecture
 
-flowchart LR
-    Fan["Fan's browser<br/>React frontend"]
-    BackendA["Backend A<br/>Express API + Match Engine + WebSocket"]
-    Mongo[("MongoDB<br/>saves match and ball data")]
+```mermaid
+flowchart TD
+    Fan["Fan / Browser"]
+    React["React Frontend"]
+    BackendA["Backend A<br/>Express API + WebSocket + Match Engine"]
+    Mongo[("MongoDB<br/>saves score and balls")]
     Redis[("Redis Pub/Sub<br/>shares live events")]
-    BackendB["Backend B<br/>sends events to its own fans"]
+    BackendB["Backend B"]
     OtherFans["Fans connected to Backend B"]
     Gemini["Gemini AI<br/>optional commentary"]
 
-    Fan -->|"API requests: login, predictions, chat"| BackendA
-    Fan <-->|"WebSocket: live score and chat"| BackendA
+    Fan --> React
+    React -->|"REST: login, predictions, chat"| BackendA
+    React <-->|"WebSocket: live updates"| BackendA
     BackendA -->|"Save ball and score first"| Mongo
     BackendA -->|"Publish live event"| Redis
     Redis -->|"Forward event"| BackendB
-    BackendB -->|"WebSocket update"| OtherFans
-    BackendA <-->|"Optional commentary"| Gemini
+    BackendB -->|"Send live update"| OtherFans
+    BackendA -.->|"Optional commentary"| Gemini
+```
 
 For the data model, replay design and trade-offs, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
