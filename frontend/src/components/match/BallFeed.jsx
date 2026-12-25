@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 function getOverLabel(ball) {
   if (ball.overLabel) return ball.overLabel;
 
@@ -45,20 +47,37 @@ function getCommentary(ball) {
   return "Ball recorded";
 }
 
+const VISIBLE_BALL_LIMIT = 12;
+
 export function BallFeed({ balls = [], loading = false, error = null }) {
+  const [showAll, setShowAll] = useState(false);
   const ballList = Array.isArray(balls) ? balls : [];
+  const visibleBalls = showAll
+    ? ballList
+    : ballList.slice(0, VISIBLE_BALL_LIMIT);
 
   return (
     <section
       className="rounded-2xl border border-white/10 bg-zinc-900 p-4 sm:p-5"
       aria-label="Live ball feed"
     >
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-white">Ball-by-ball</h2>
-        <span className="flex items-center gap-2 text-xs text-zinc-400">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-lime-400" />
-          LIVE
-        </span>
+        <div className="flex items-center gap-3">
+          {ballList.length > VISIBLE_BALL_LIMIT && (
+            <button
+              type="button"
+              onClick={() => setShowAll((prev) => !prev)}
+              className="text-xs text-lime-300 underline"
+            >
+              {showAll ? `Latest ${VISIBLE_BALL_LIMIT}` : `Show all (${ballList.length})`}
+            </button>
+          )}
+          <span className="flex items-center gap-2 text-xs text-zinc-400">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-lime-400" />
+            LIVE
+          </span>
+        </div>
       </div>
 
       {loading && (
@@ -80,41 +99,43 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
       )}
 
       {!loading && !error && ballList.length > 0 && (
-        <ol className="space-y-3" aria-live="polite">
-          {ballList.map((ball, index) => {
-            const isWicket = Boolean(
-              ball.isWicket || ball.wicket || ball.dismissal
-            );
-            const result = getBallResult(ball);
+        <div className="max-h-[30rem] overflow-y-auto pr-1">
+          <ol className="space-y-3" aria-live="polite">
+            {visibleBalls.map((ball, index) => {
+              const isWicket = Boolean(
+                ball.isWicket || ball.wicket || ball.dismissal
+              );
+              const result = getBallResult(ball);
 
-            return (
-              <li
-                key={ball.seq ?? ball._id ?? index}
-                className="flex gap-3 rounded-xl border border-white/5 bg-black/20 p-3"
-              >
-                <div className="min-w-12 text-xs font-medium text-zinc-500">
-                  {getOverLabel(ball)}
-                </div>
-
-                <span
-                  className={`flex h-8 min-w-12 items-center justify-center rounded-lg px-2 text-xs font-bold ${
-                    isWicket
-                      ? "bg-red-500/15 text-red-400"
-                      : result === "FOUR" || result === "SIX"
-                        ? "bg-lime-400/15 text-lime-300"
-                        : "bg-white/10 text-zinc-200"
-                  }`}
+              return (
+                <li
+                  key={ball.seq ?? ball._id ?? index}
+                  className="flex gap-3 rounded-xl border border-white/5 bg-black/20 p-3"
                 >
-                  {result}
-                </span>
+                  <div className="min-w-12 text-xs font-medium text-zinc-500">
+                    {getOverLabel(ball)}
+                  </div>
 
-                <p className="min-w-0 flex-1 text-sm leading-6 text-zinc-300">
-                  {getCommentary(ball)}
-                </p>
-              </li>
-            );
-          })}
-        </ol>
+                  <span
+                    className={`flex h-8 min-w-12 items-center justify-center rounded-lg px-2 text-xs font-bold ${
+                      isWicket
+                        ? "bg-red-500/15 text-red-400"
+                        : result === "FOUR" || result === "SIX"
+                          ? "bg-lime-400/15 text-lime-300"
+                          : "bg-white/10 text-zinc-200"
+                    }`}
+                  >
+                    {result}
+                  </span>
+
+                  <p className="min-w-0 flex-1 text-sm leading-6 text-zinc-300">
+                    {getCommentary(ball)}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       )}
     </section>
   );
