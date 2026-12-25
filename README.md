@@ -50,46 +50,22 @@ It also includes wicket push notifications, an offline scorecard and voice input
 
 ## Architecture
 
-```mermaid
 flowchart LR
-    BrowserA["Fan browser A"]
-    BrowserB["Fan browser B"]
+    Fan["Fan's browser<br/>React frontend"]
+    BackendA["Backend A<br/>Express API + Match Engine + WebSocket"]
+    Mongo[("MongoDB<br/>saves match and ball data")]
+    Redis[("Redis Pub/Sub<br/>shares live events")]
+    BackendB["Backend B<br/>sends events to its own fans"]
+    OtherFans["Fans connected to Backend B"]
+    Gemini["Gemini AI<br/>optional commentary"]
 
-    subgraph A["Backend instance A"]
-        APIA["Express REST API"]
-        WSA["WebSocket hub"]
-        BroadcastA["Local broadcast"]
-        SimulatorA["Demo simulator<br/>when lease owner"]
-    end
-
-    subgraph B["Backend instance B"]
-        APIB["Express REST API"]
-        WSB["WebSocket hub"]
-        BroadcastB["Local broadcast"]
-        SimulatorB["Standby simulator"]
-    end
-
-    Mongo[("MongoDB<br/>persistent data and ball replay")]
-    Redis[("Redis<br/>Pub/Sub and simulator lease")]
-
-    BrowserA -->|"HTTPS"| APIA
-    BrowserA <-->|"WSS"| WSA
-    BrowserB -->|"HTTPS"| APIB
-    BrowserB <-->|"WSS"| WSB
-
-    APIA --> Mongo
-    APIB --> Mongo
-
-    SimulatorA -->|"Persist ball and match first"| Mongo
-    SimulatorA -->|"Saved ball event"| BroadcastA
-    BroadcastA --> WSA
-    BroadcastA -->|"Publish event"| Redis
-    Redis -->|"Forward remote event"| BroadcastB
-    BroadcastB --> WSB
-
-    SimulatorA -.->|"Lease"| Redis
-    SimulatorB -.->|"Acquire lease if available"| Redis
-```
+    Fan -->|"API requests: login, predictions, chat"| BackendA
+    Fan <-->|"WebSocket: live score and chat"| BackendA
+    BackendA -->|"Save ball and score first"| Mongo
+    BackendA -->|"Publish live event"| Redis
+    Redis -->|"Forward event"| BackendB
+    BackendB -->|"WebSocket update"| OtherFans
+    BackendA <-->|"Optional commentary"| Gemini
 
 For the data model, replay design and trade-offs, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
