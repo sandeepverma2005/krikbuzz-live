@@ -70,7 +70,9 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
               onClick={() => setShowAll((prev) => !prev)}
               className="text-xs text-lime-300 underline"
             >
-              {showAll ? `Latest ${VISIBLE_BALL_LIMIT}` : `Show all (${ballList.length})`}
+              {showAll
+                ? `Latest ${VISIBLE_BALL_LIMIT}`
+                : `Show all (${ballList.length})`}
             </button>
           )}
           <span className="flex items-center gap-2 text-xs text-zinc-400">
@@ -99,8 +101,8 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
       )}
 
       {!loading && !error && ballList.length > 0 && (
-        <div className="max-h-[30rem] overflow-y-auto pr-1">
-          <ol className="space-y-3" aria-live="polite">
+        <div className="h-[30rem] overflow-y-auto pr-1">
+          <ol className="space-y-3">
             {visibleBalls.map((ball, index) => {
               const isWicket = Boolean(
                 ball.isWicket || ball.wicket || ball.dismissal
@@ -110,7 +112,7 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
               return (
                 <li
                   key={ball.seq ?? ball._id ?? index}
-                  className="flex gap-3 rounded-xl border border-white/5 bg-black/20 p-3"
+                  className="flex min-h-[4.25rem] items-center gap-3 rounded-xl border border-white/5 bg-black/20 p-3"
                 >
                   <div className="min-w-12 text-xs font-medium text-zinc-500">
                     {getOverLabel(ball)}
@@ -137,6 +139,11 @@ export function BallFeed({ balls = [], loading = false, error = null }) {
           </ol>
         </div>
       )}
+    </section>
+  );
+}
+
+export default BallFeed;
     </section>
   );
 }
